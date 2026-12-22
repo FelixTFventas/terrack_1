@@ -12,8 +12,7 @@ La arquitectura, seguridad, migración y límites están en
 
 ```sh
 npm ci
-npm run build
-npm run db:local
+# Configura .env.local siguiendo DESPLIEGUE_VERCEL_SUPABASE.md
 npm run dev
 ```
 
@@ -34,8 +33,9 @@ npm run dev
 
 ## Tecnología
 
-React/TypeScript, APIs compatibles con Next.js mediante Vinext, Cloudflare Worker,
-D1, Drizzle y R2. PWA con service worker e IndexedDB cifrado para trabajo en campo.
+Next.js App Router, React y TypeScript en Vercel. Supabase PostgreSQL, Auth y
+Storage privado. PWA con service worker e IndexedDB cifrado para trabajo en campo.
+Despliegue paso a paso: **[DESPLIEGUE_VERCEL_SUPABASE.md](DESPLIEGUE_VERCEL_SUPABASE.md)**.
 
 ## Validar
 
@@ -44,18 +44,26 @@ npm run typecheck
 npm test
 npm run test:db
 npm run build
+npm run build:test
 npm run test:api
 npm run test:browser
 ```
 
-Las pruebas de integración crean una base y un almacén temporales y los descartan.
-La prueba de navegador utiliza Chrome instalado y comprueba el flujo móvil y offline.
+Las pruebas de integración crean un PostgreSQL temporal, usan un simulador local
+de los contratos de Auth/Storage y no se conectan a tu proyecto de Supabase.
+La prueba de navegador utiliza Chrome y comprueba el flujo móvil y offline.
+En Linux, el PostgreSQL temporal requiere ejecutar las pruebas como usuario no root.
 
 ## Límites importantes
 
-- **No está desplegada.** Antes de publicar hay que integrar una pasarela de
-  autenticación verificada y configurar sus secretos. La producción falla cerrada
-  si falta esa protección.
+- **No está desplegada.** Aplica las migraciones de `supabase/migrations/`,
+  configura las variables y las URL de Auth antes de publicar. No se aceptan
+  identidades enviadas en cabeceras ni existe una cuenta automática de desarrollo.
+- Las fotos y comprobantes admiten hasta **4 MB** por archivo para respetar
+  el límite de entrada de las funciones de Vercel.
+- La base local D1 y sus archivos no se borran ni se importan automáticamente.
+  La instalación nueva comienza vacía. Respaldar y mapear identidades anteriores
+  es un paso separado si necesitas trasladar datos reales o pendientes antiguos.
 - Sin internet se registran jornadas y fallas; no se administran pagos ni permisos.
 - La primera descarga exige internet. La autorización local dura siete días.
   Una revocación no puede llegar instantáneamente a un dispositivo desconectado.

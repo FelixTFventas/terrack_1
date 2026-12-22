@@ -65,7 +65,7 @@ export function FieldworkProvider({children}:{children:ReactNode}){
   window.addEventListener('terrafleet-fieldwork',changed);
   readVault(id).then(snapshot=>{setUnlocked(!!snapshot);setItems(snapshot?.items||[]);return sync();}).catch(e=>notify((e as Error).message,true));
   const interval=setInterval(()=>sync(),30000);
-  if(!import.meta.env.DEV&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>notify('No se pudo preparar la aplicación para abrirla sin conexión.',true));
+  if(process.env.NODE_ENV!=='development'&&'serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js',{scope:'/'}).catch(()=>notify('No se pudo preparar la aplicación para abrirla sin conexión.',true));
   return()=>{clearInterval(interval);window.removeEventListener('online',connection);window.removeEventListener('offline',connection);window.removeEventListener('terrafleet-fieldwork',changed);};
  },[id,refresh,sync,notify]);
  useEffect(()=>{

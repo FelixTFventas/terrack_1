@@ -1,15 +1,16 @@
 import { z } from 'zod';
+import {apiRoute} from '@/lib/database';
 import { identity,companiesFor,database,statement,uid,now,safeOrigin,errorResponse,AppError } from '@/lib/server';
 export const dynamic='force-dynamic';
 
-export async function GET() {
+export const GET=apiRoute(async function GET() {
  try {
   const user=await identity();
   return Response.json({user:{id:user.userId,email:user.email,name:user.displayName},companies:await companiesFor(user)},{headers:{'Cache-Control':'no-store'}});
  } catch(e){return errorResponse(e);}
-}
+});
 
-export async function POST(req:Request) {
+export const POST=apiRoute(async function POST(req:Request) {
  try {
   safeOrigin(req);
   const user=await identity();
@@ -25,4 +26,4 @@ export async function POST(req:Request) {
   ]);
   return Response.json({id,name,role:'admin'},{status:201,headers:{'Cache-Control':'no-store'}});
  } catch(e){return errorResponse(e);}
-}
+});

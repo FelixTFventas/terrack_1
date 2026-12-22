@@ -1,12 +1,11 @@
-import { env } from 'cloudflare:workers';
 import { headers } from 'next/headers';
-import { getChatGPTUser } from '@/app/chatgpt-auth';
+import { dbContext,database,statement } from './database';
+import { AppError } from './errors';
+import {sameOrigin} from './request-origin';
 import { DEFAULT_SETTINGS, type AppData, type Assignment, type Company, type UsageLog, type UsageDaily } from './domain';
 import { APP_NAME } from './brand';
 
-export class AppError extends Error { constructor(message:string,public status=400){super(message);} }
-export const database=()=>{if(!env.DB)throw new AppError('El almacenamiento no está disponible.',503);return env.DB;};
-export const statement=(sql:string,...args:unknown[])=>database().prepare(sql).bind(...args);
+export {AppError,database,statement};
 export const rows=async<T=Record<string,unknown>>(sql:string,...args:unknown[])=> (await statement(sql,...args).all<T>()).results;
 export const first=async<T=Record<string,unknown>>(sql:string,...args:unknown[])=>statement(sql,...args).first<T>();
 export const uid=()=>crypto.randomUUID();
@@ -14,20 +13,7 @@ export const now=()=>new Date().toISOString();
 export type Actor={id:string;memberId:string;companyId:string;companyName:string;email:string;name:string;role:string};
 
 export async function identity() {
- let user=await getChatGPTUser();
- if(!user&&import.meta.env.DEV)user={userId:'local-preview',email:'preview@terrack.local',displayName:'Operación local',fullName:'Operación local'};
- if(!user)throw new AppError('Inicia sesión para acceder a tu operación.',401);
- // A public Worker must not trust user-supplied identity headers. The authenticated
- // gateway injects this secret; no client code or cached response receives it.
- if(!import.meta.env.DEV){
-  const secret=env.AUTH_GATEWAY_SECRET;
-  if(!secret || secret.length<32)throw new AppError('Configura el acceso seguro del servidor antes de publicar.',503);
-  const supplied=(await headers()).get('x-terrafleet-gateway-secret')||'';
-  let difference=secret.length^supplied.length;
-  for(let i=0;i<secret.length;i++)difference|=secret.charCodeAt(i)^(supplied.charCodeAt(i)||0);
-  if(difference)throw new AppError('Acceso no autenticado por la plataforma.',401);
- }
- return {...user,email:user.email.toLowerCase()};
+ return dbContext().user;
 }
 
 export async function companiesFor(user:Awaited<ReturnType<typeof identity>>):Promise<Company[]> {
@@ -78,7 +64,7 @@ export function revisionGuard(machine:{id:string;revision:number}) {
  ];
 }
 export const auditStatement=(a:Actor,ws:string,action:string,id:string,details:string)=>statement('INSERT INTO audit(id,workspace,actor,action,entity_id,details,created_at) VALUES(?,?,?,?,?,?,?)',uid(),ws,a.email,action,id,details,now());
-export function safeOrigin(req:Request){const o=req.headers.get('origin');if((o&&o!==new URL(req.url).origin)||req.headers.get('sec-fetch-site')==='cross-site')throw new AppError('Solicitud de origen no permitido.',403);}
+export function safeOrigin(req:Request){if(!sameOrigin(req))throw new AppError('Solicitud de origen no permitido.',403);}
 export function errorResponse(e:unknown){
  if(e instanceof AppError)return Response.json({error:e.message},{status:e.status,headers:{'Cache-Control':'no-store'}});
  if(e instanceof Error&&e.name==='ZodError'){
@@ -86,7 +72,7 @@ export function errorResponse(e:unknown){
   return Response.json({error:z.issues?.map(i=>`${i.path.join('.')}: ${i.message}`).slice(0,2).join(' · ')||'Revisa los campos del formulario.'},{status:400});
  }
  const msg=e instanceof Error?e.message:'';
- if(/valid=1|usage_overlap|usage_immutable/i.test(msg))return Response.json({error:'Los datos cambiaron o la jornada se superpone con otra. Actualiza y revisa el registro.'},{status:409});
+ if(/valid=1|write_guards_valid|usage_overlap|usage_immutable|serialization|deadlock/i.test(msg))return Response.json({error:'Los datos cambiaron o la jornada se superpone con otra. Actualiza y revisa el registro.'},{status:409});
  if(/UNIQUE|duplicate/i.test(msg))return Response.json({error:'Ya existe un registro con ese código o referencia.'},{status:409});
  if(/payment_exceeds/i.test(msg))return Response.json({error:'El pago supera el saldo pendiente o el gasto no está aprobado.'},{status:409});
  if(/approved_immutable|invalid_transition/i.test(msg))return Response.json({error:'El registro cambió o ya fue aprobado. Actualiza la página.'},{status:409});

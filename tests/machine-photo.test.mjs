@@ -23,7 +23,7 @@ test('parses extended WEBP dimensions',()=>{
  bytes[24]=99;bytes[27]=49;
  assert.deepEqual(photoInfo(bytes),{mime:'image/webp',width:100,height:50});
 });
-test('private photo URLs encode both identifiers and preserve the upload limit',()=>{
+test('private photo URLs encode identifiers and respect the Vercel upload limit',()=>{
  assert.equal(machinePhotoUrl('photo/a','company b'),'/api/files/photo%2Fa?company=company%20b');
- assert.equal(MAX_PHOTO_BYTES,10485760);
+ assert.equal(MAX_PHOTO_BYTES,4194304);
 });

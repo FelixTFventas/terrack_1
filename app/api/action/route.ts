@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {apiRoute,type PreparedStatement} from '@/lib/database';
 import { actor,permit,space,record,requireMachine,revisionGuard,database,statement,first,rows,uid,now,auditStatement,errorResponse,AppError,safeOrigin,type Actor } from '@/lib/server';
 import { CATEGORIES,MACHINE_TYPES,MACHINE_STATES,parseMoney,today,type Machine,type Maintenance } from '@/lib/domain';
 const text=z.string().trim().max(2000).default('');
@@ -17,8 +18,8 @@ async function readingStatements(a:Actor,ws:string,m:Machine,kind:'hours'|'km',v
   else q.push(statement('UPDATE machines SET revision=revision+1 WHERE id=?',m.id));
  return {q,value:normalized};
 }
-export async function POST(req:Request){try{
-  safeOrigin(req);const a=await actor();const body=await req.json() as Record<string,unknown>;const ws=await space(a,body.workspace);const action=z.string().parse(body.action);const p=body.payload as Record<string,unknown>;if(!p)throw new AppError('El formulario está vacío.');let resultId='';const q:D1PreparedStatement[]=[];
+export const POST=apiRoute(async function POST(req:Request){try{
+  safeOrigin(req);const a=await actor();const body=await req.json() as Record<string,unknown>;const ws=await space(a,body.workspace);const action=z.string().parse(body.action);const p=body.payload as Record<string,unknown>;if(!p)throw new AppError('El formulario está vacío.');let resultId='';const q:PreparedStatement[]=[];
  if(action==='save_machine'){
   permit(a,'admin','maintenance');const v=z.object({id:id.optional(),code:z.string().trim().min(2).max(30),name:z.string().trim().min(2).max(150),type:z.enum(MACHINE_TYPES as [string,...string[]]),brand:z.string().trim().min(1).max(100),model:z.string().trim().min(1).max(100),serial:text,year:z.coerce.number().int().min(1950).max(new Date().getFullYear()+1),status:z.enum(MACHINE_STATES as [string,...string[]]),location:text,operator:text,hours:z.coerce.number().min(0).max(1e8).default(0),km:z.coerce.number().min(0).max(1e9).default(0),notes:text}).parse(p);resultId=v.id||uid();
   if(v.id){await record('machines',v.id,ws);if(v.status==='available'||v.status==='working'){const open=await first("SELECT id FROM maintenance WHERE machine_id=? AND type='corrective' AND priority='high' AND status IN ('scheduled','in_progress') LIMIT 1",v.id);if(open)throw new AppError('Completa primero las reparaciones críticas abiertas para liberar esta máquina.');}q.push(statement('UPDATE machines SET code=?,name=?,type=?,brand=?,model=?,serial=?,year=?,status=?,location=?,operator=?,notes=? WHERE id=? AND workspace=?',v.code.toUpperCase(),v.name,v.type,v.brand,v.model,v.serial,v.year,v.status,v.location,v.operator,v.notes,resultId,ws));}
@@ -76,4 +77,4 @@ export async function POST(req:Request){try{
   const v=z.object({ids:z.array(z.string().max(150)).max(500)}).parse(p);resultId=a.id;for(const key of v.ids)q.push(statement('INSERT OR REPLACE INTO alert_states(id,workspace,user_id,read_at) VALUES(?,?,?,?)',`${ws}:${a.id}:${key}`,ws,a.id,now()));
  }else throw new AppError('Acción no disponible.');
  q.push(auditStatement(a,ws,action,resultId,JSON.stringify({action,reference:p.reference||p.title||p.name||p.id||''})));await database().batch(q);return Response.json({ok:true,id:resultId},{headers:{'Cache-Control':'no-store'}});
- }catch(e){return errorResponse(e);}}
+ }catch(e){return errorResponse(e);}});

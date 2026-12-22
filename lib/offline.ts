@@ -13,7 +13,7 @@ const bytes=(value:string)=>Uint8Array.from(atob(value),c=>c.charCodeAt(0));
 const base64=(value:Uint8Array)=>btoa(Array.from(value,b=>String.fromCharCode(b)).join(''));
 export const vaultId=(owner:string,company:string,mode:string)=>JSON.stringify([owner,company,mode]);
 export async function prepareFieldShell() {
- if(import.meta.env.DEV)return;
+ if(process.env.NODE_ENV==='development')return;
  if(!('serviceWorker' in navigator))throw new Error('Este navegador no permite abrir la aplicación sin conexión.');
  await navigator.serviceWorker.register('/sw.js',{scope:'/'});
  const registration=await navigator.serviceWorker.ready;

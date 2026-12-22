@@ -1,40 +1,17 @@
 import {chromium} from '@playwright/test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import fs from 'node:fs/promises';
-import path from 'node:path';
-import {createWorker,rootIdentity} from './worker-fixture.mjs';
+import {createApp,rootIdentity,users,cookieFor} from './supabase-fixture.mjs';
+import {rootId,fieldId} from './postgres-fixture.mjs';
 
-const {mf}=await createWorker();
-const assets=path.resolve('dist/client');
-let identity={...rootIdentity};
-const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webmanifest':'application/manifest+json','.woff2':'font/woff2'};
-const server=http.createServer(async(req,res)=>{
- try{
-  const url=new URL(req.url,'http://'+req.headers.host);
-  const file=path.resolve(assets,'.'+decodeURIComponent(url.pathname));
-  if(file.startsWith(assets+path.sep)){
-   const info=await fs.stat(file).catch(()=>null);
-   if(info?.isFile()){
-    res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});
-    res.end(await fs.readFile(file));return;
-   }
-  }
-  const chunks=[];for await(const chunk of req)chunks.push(chunk);
-  const body=Buffer.concat(chunks);
-  const response=await mf.dispatchFetch(url.toString(),{
-   method:req.method,headers:{...req.headers,...identity},
-   ...(body.length?{body}:{}),
-  });
-  res.writeHead(response.status,Object.fromEntries(response.headers));
-  res.end(Buffer.from(await response.arrayBuffer()));
- }catch(e){console.error('Browser fixture:',e);res.writeHead(500);res.end('Fixture error');}
-});
-await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const origin='http://127.0.0.1:'+server.address().port;
+const fixture=await createApp(),{mf,origin}=fixture;
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
 const page=await context.newPage(),errors=[];
+async function setIdentity(user){
+ const [name,...value]=cookieFor(user).split('=');
+ await context.clearCookies();await context.addCookies([{name,value:value.join('='),url:origin}]);
+}
 await fs.mkdir('test-results',{recursive:true});
 page.on('pageerror',e=>errors.push(e.message));
 let checks=0;
@@ -46,6 +23,32 @@ async function api(url,body,company){
 const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-2);const workDate=d.toISOString().slice(0,10);
 try{
+ await page.goto(origin+'/login');
+ await page.getByRole('heading',{name:'Bienvenido de vuelta'}).waitFor();
+ check(true,'Supabase login form renders on a mobile viewport');
+ await page.getByRole('button',{name:'Crear una cuenta',exact:true}).click();
+ await page.getByLabel('Nombre completo',{exact:true}).fill('Owner');
+ await page.getByLabel('Correo electrónico',{exact:true}).fill('root@example.com');
+ await page.getByLabel(/^Contraseña/).fill('test-password-123');
+ await page.getByRole('button',{name:'Crear cuenta',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'confirma tu cuenta'}).waitFor();
+ check(true,'signup explains that email confirmation is required');
+ await page.getByRole('button',{name:'Volver a iniciar sesión'}).click();
+ await page.getByRole('button',{name:'Olvidé mi contraseña'}).click();
+ await page.getByLabel('Correo electrónico',{exact:true}).fill('root@example.com');
+ await page.getByRole('button',{name:'Enviar enlace'}).click();
+ await page.getByRole('status').filter({hasText:'recibirás un enlace'}).waitFor();
+ check(true,'password recovery shows a non-enumerating confirmation');
+ await page.getByRole('button',{name:'Volver a iniciar sesión'}).click();
+ await page.getByLabel('Correo electrónico',{exact:true}).fill('root@example.com');
+ await page.getByLabel(/^Contraseña/).fill('wrong-password');
+ await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+ await page.getByRole('alert').filter({hasText:'No se pudo iniciar sesión'}).waitFor();
+ check(true,'incorrect credentials do not sign in');
+ await page.getByLabel(/^Contraseña/).fill('test-password-123');
+ await page.getByRole('button',{name:'Iniciar sesión',exact:true}).click();
+ await page.getByLabel('Nombre de la empresa').waitFor();
+ check(true,'Supabase password login establishes a session recognized by the Next.js APIs');
  await page.goto(origin);
  assert.equal(await page.title(),'Terrack · Control de maquinaria');
  check((await page.locator('.access-brand').innerText()).trim()==='Terrack','access screen and browser title display Terrack');
@@ -61,7 +64,7 @@ try{
  check(true,'company onboarding works on a mobile viewport');
  const companies=await api('/api/companies'),company=companies.companies[0].id;
  check(await page.getByRole('link',{name:'Terrack, inicio',exact:true}).count()===1,'workspace navigation uses the Terrack logo and accessible name');
- check(await page.evaluate(company=>localStorage.getItem('terrafleet-company:root-test')===company,company),'company selection keeps its existing storage key');
+ check(await page.evaluate(({company,id})=>localStorage.getItem('terrafleet-company:'+id)===company,{company,id:rootId}),'company selection keeps its existing storage key format');
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await page.getByRole('navigation').getByRole('link',{name:'Reportes',exact:true}).click();
  const reportDownloadPromise=page.waitForEvent('download');
@@ -131,7 +134,7 @@ try{
  await page.getByRole('button',{name:'Asignar máquina',exact:true}).click();
  await page.getByRole('button',{name:'Retirar acceso',exact:true}).waitFor();
  check(true,'administrator assigns an operator from the machine detail');
- identity={...rootIdentity,'oai-authenticated-user-id':'field-user','oai-authenticated-user-email':'field@example.com'};
+ await setIdentity(users.field);
  await page.goto(origin);
  await page.getByRole('heading',{name:'Jornadas y uso',exact:true}).waitFor();
  check(await page.getByRole('heading',{name:'Compactador sin horómetro',exact:true}).count()===1,'operator starts on the assigned machine field screen');
@@ -162,7 +165,7 @@ try{
  const download=await downloadPromise;
  check(download.suggestedFilename()==='terrack-pendientes.json','offline backup downloads with the Terrack filename');
  const backup=JSON.parse(await fs.readFile(await download.path(),'utf8'));
- check(backup.owner==='field-user'&&backup.company===company&&backup.mode==='live'&&backup.items.length===1,'pending backup includes its account, company and workspace');
+ check(backup.owner===fieldId&&backup.company===company&&backup.mode==='live'&&backup.items.length===1,'pending backup includes its Supabase account, company and workspace');
  await page.locator('input[type="file"]').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});
  await page.getByRole('status').filter({hasText:'Copia restaurada'}).waitFor();
  check(await page.locator('.field-pending-row').count()===1,'restoring the same offline backup does not duplicate the outbox');
@@ -191,13 +194,17 @@ try{
  });
  check(cachePaths.includes('/')&&!cachePaths.some(p=>p.startsWith('/api/')||p.includes('signin')),'service worker caches only shell and assets, not identities or APIs');
  const cacheNames=await page.evaluate(async()=>await caches.keys());
- check(cacheNames.includes('terrack-shell-v2')&&!cacheNames.includes('terrafleet-shell-v1')&&cacheNames.includes('another-app-cache'),'brand update replaces only old public shells and keeps unrelated caches');
+ check(cacheNames.includes('terrack-shell-v3')&&!cacheNames.includes('terrafleet-shell-v1')&&cacheNames.includes('another-app-cache'),'runtime update replaces only old public shells and keeps unrelated caches');
  check((await page.locator('.app-footer').innerText()).includes('Terrack'),'field screen footer also displays Terrack');
  await page.screenshot({path:'test-results/fieldwork-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();
  await page.getByRole('button',{name:'Bloquear y cambiar empresa',exact:true}).click();
  await page.getByRole('heading',{name:'Selecciona tu empresa',exact:true}).waitFor();
  check(true,'device access can be locked without deleting queued data');
+ await page.getByRole('button',{name:'Cerrar sesión de la cuenta',exact:true}).click();
+ await page.getByRole('heading',{name:'Bienvenido de vuelta'}).waitFor();
+ const signedOut=await page.evaluate(async()=>{const r=await fetch('/api/companies');return r.status;});
+ check(signedOut===401,'POST signout clears the Supabase session without deleting the encrypted vault');
  check(errors.length===0,'no uncaught browser errors: '+errors.join('; '));
  await fs.mkdir('test-results',{recursive:true});
  await page.screenshot({path:'test-results/company-access-mobile.png',fullPage:true});
@@ -210,5 +217,4 @@ try{
  throw e;
 }finally{
  await context.close();await browser.close();await mf.dispose();
- await new Promise(resolve=>server.close(resolve));
 }

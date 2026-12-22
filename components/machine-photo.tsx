@@ -34,7 +34,7 @@ export function MachinePhotoPicker({machine,onChange,onCheckingChange,disabled=f
   const ticket=++sequence.current;setChecking(true);onCheckingChange(true);setError('');
   let url='';
   try{
-   if(file.size>MAX_PHOTO_BYTES)throw new Error('La foto debe pesar máximo 10 MB.');
+   if(file.size>MAX_PHOTO_BYTES)throw new Error('La foto debe pesar máximo 4 MB.');
    photoInfo(new Uint8Array(await file.arrayBuffer()));
    url=URL.createObjectURL(file);
    const image=new Image();image.src=url;
@@ -66,7 +66,7 @@ export function MachinePhotoPicker({machine,onChange,onCheckingChange,disabled=f
     {src&&<Button type="button" variant="small" onClick={remove} disabled={disabled||checking}><Trash2 size={15}/>Quitar foto</Button>}
     <input ref={gallery} type="file" accept={PHOTO_ACCEPT} aria-label="Seleccionar foto de la máquina" onChange={select} hidden disabled={disabled}/>
     <input ref={camera} type="file" accept={PHOTO_ACCEPT} capture="environment" aria-label="Tomar foto de la máquina" onChange={select} hidden disabled={disabled}/>
-    <small>{checking?'Preparando vista previa…':'JPG, PNG o WEBP · máximo 10 MB. La carga requiere conexión.'}</small>
+    <small>{checking?'Preparando vista previa…':'JPG, PNG o WEBP · máximo 4 MB. La carga requiere conexión.'}</small>
    </div>
   </div>
   {error&&<p className="photo-error" role="alert">{error}</p>}

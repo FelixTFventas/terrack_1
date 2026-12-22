@@ -3,7 +3,7 @@
 ## Requisitos
 
 - Node.js 22.13 o posterior y npm.
-- Python para las pruebas de base de datos.
+- Un proyecto Supabase configurado según `DESPLIEGUE_VERCEL_SUPABASE.md`.
 - Chrome para la prueba de navegador (`npm run test:browser`).
 
 ## Primera instalación local (Windows, macOS o Linux)
@@ -12,39 +12,29 @@ Dentro de esta carpeta:
 
 ```sh
 npm ci
-npm run build
-npm run db:local
+# Copia .env.example a .env.local y completa los valores.
 npm run dev
 ```
 
-Abre la dirección que indique la terminal (normalmente `http://localhost:5173`).
-En desarrollo se utiliza una identidad local de prueba. No expongas este servidor
-a internet ni lo utilices como servidor de producción.
-
-`db:local` aplica las migraciones pendientes y registra cuáles ya ejecutó.
-No repitas manualmente las migraciones iniciales de una instalación nueva.
+Abre `http://127.0.0.1:5173`. Crea tu cuenta en **Iniciar sesión → Crear una cuenta**
+y confirma el correo. Tanto desarrollo como producción utilizan Supabase Auth:
+no hay un usuario ficticio ni acceso mediante cabeceras.
 
 ### Si ya utilizabas la versión anterior
 
-Haz primero una copia de tu base de datos y tus documentos. Si ejecutaste las dos
-migraciones originales manualmente, **no ejecutes `db:local` sobre esa base**,
-porque no existe su historial de migraciones. Después de construir, aplica solo:
-
-```sh
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0002_companies_usage.sql
-node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0003_dashing_fantastic_four.sql
-```
-
-Hazlo una sola vez. Los datos anteriores quedan en la empresa `legacy`. Los
-usuarios conservan sus perfiles, pero un nombre escrito en la ficha de una máquina
-ya no otorga acceso: el administrador debe asignar las cuentas explícitamente.
+No borres `.wrangler/` ni los datos del navegador. Respalda la base, los archivos
+y los pendientes de los dispositivos antes del cambio de dominio o de cuenta.
+Las migraciones nuevas crean una instalación vacía en PostgreSQL; no convierten
+datos SQLite. Las cuentas de Supabase reciben IDs diferentes: un traslado de
+datos y pendientes anteriores requiere mapear usuarios, membresías y empresas.
+Los SQL de `drizzle/` son históricos: **no los ejecutes en Supabase**.
 
 ## Probar el flujo
 
 1. Crea tu empresa con tu cuenta.
 2. En **Maquinaria**, agrega un equipo y selecciona con o sin horómetro.
    Puedes elegir una **foto principal opcional** desde la galería o la cámara.
-   Se muestra una vista previa; admite JPG, PNG y WEBP de hasta 10 MB.
+   Se muestra una vista previa; admite JPG, PNG y WEBP de hasta 4 MB.
 3. En **Configuración → Equipo y permisos**, agrega el correo del operario.
 4. Abre la ficha de la máquina y asígnalo en **Operarios autorizados**.
 5. El operario entra con su cuenta y verá **Jornadas y uso**.
@@ -67,6 +57,7 @@ npm run typecheck
 npm test
 npm run test:db
 npm run build
+npm run build:test
 npm run test:api
 npm run test:browser
 ```
@@ -76,9 +67,9 @@ no la base de la empresa. La prueba de navegador genera capturas en `test-result
 
 ## Antes de publicar
 
-La compilación de producción **rechaza identidades sin una pasarela autenticada**.
-Debes configurar el inicio de sesión, D1, R2 y `AUTH_GATEWAY_SECRET`, y hacer que la
-pasarela inyecte ese secreto junto con la identidad verificada. No pongas el secreto
-en JavaScript del navegador ni en el repositorio. Consulta `IMPLEMENTACION.md`.
+Sigue **[DESPLIEGUE_VERCEL_SUPABASE.md](DESPLIEGUE_VERCEL_SUPABASE.md)**:
+migraciones PostgreSQL, variables de Vercel, confirmación del correo, enlaces de
+recuperación, permisos y revisión con dos empresas. No necesitas `service_role`
+ni `AUTH_GATEWAY_SECRET`. `DATABASE_URL` es exclusivamente de servidor.
 
 No se ha publicado esta versión ni se han creado recursos en la nube.

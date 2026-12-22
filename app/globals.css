@@ -25,6 +25,9 @@
 .access-panel h2{font-size:32px;letter-spacing:-1px;margin:18px 0 12px}.access-panel>p{line-height:1.7}
 .access-panel form{display:grid;gap:20px;margin-top:30px}.access-panel .field{display:grid;gap:9px}
 .access-panel .btn{min-height:46px}.access-panel .notice{margin-top:20px}
+.auth-options{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:22px 0 12px}
+.access-panel>.text-button{margin-top:16px}
+.auth-options .text-button,.access-panel>.text-button{font-size:13px;text-align:left}
 .field-kicker{display:flex;align-items:center;gap:9px;letter-spacing:1.7px;font-size:11px;font-weight:750}
 .company-choice{display:flex;align-items:center;gap:16px;width:100%;padding:19px;border:1px solid #dce1e4;border-radius:12px;background:white;text-align:left;margin-top:14px;transition:border-color .2s,transform .2s}
 .company-choice:hover{border-color:#d4a314;transform:translateX(3px)}.company-choice>span:nth-child(2){flex:1}.company-choice strong,.company-choice small{display:block}.company-choice small{margin-top:5px;color:#697780}

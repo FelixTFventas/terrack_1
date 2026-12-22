@@ -2,12 +2,13 @@ import { usageSchema } from './usage-validation';
 import { usageHours, overlaps, type UsageInput } from './usage-domain';
 import { AppError,statement,first,rows,database,assigned,record,revisionGuard,auditStatement,now,uid,type Actor } from './server';
 import type { Machine,UsageLog } from './domain';
+import type {PreparedStatement} from './database';
 
 type StoredLog=UsageLog&{workspace:string;payload:string;meter_segment:number|null};
 export type SyncResult={id:string;status:'accepted'|'review'|'invalid'|'blocked';error?:string};
 
 function effects(a:Actor,ws:string,m:Machine,input:UsageInput,hours:number) {
- const q:D1PreparedStatement[]=[];
+ const q:PreparedStatement[]=[];
  if(input.kind==='fault'){
   const id='fault-'+input.id;
   q.push(statement(`INSERT INTO maintenance(id,workspace,machine_id,title,type,priority,responsible,status,due_date,scheduled_date,notes,created_at)
@@ -73,12 +74,12 @@ export async function syncItem(a:Actor,ws:string,raw:unknown):Promise<SyncResult
  try{return await save(reason);}catch(e){
   const message=e instanceof Error?e.message:'';
   // Concurrent retries are acknowledged only after checking the original payload.
-  if(/UNIQUE|valid=1/i.test(message)){
+   if(/UNIQUE|duplicate|valid=1|write_guards_valid/i.test(message)){
    const original=await first<StoredLog>('SELECT * FROM usage_logs WHERE id=?',input.id);
    if(original?.workspace===ws&&original.member_id===a.memberId&&original.payload===payload)
     return {id:input.id,status:original.status==='rejected'?'review':original.status,error:original.review_reason||undefined};
   }
-  if(/valid=1|usage_overlap/i.test(message)){
+   if(/valid=1|write_guards_valid|usage_overlap/i.test(message)){
    const current=await record<Machine>('machines',machine.id,ws);
    Object.assign(machine,current);
    reason='El equipo recibió otro registro al sincronizar. Revisa las lecturas y el horario.';

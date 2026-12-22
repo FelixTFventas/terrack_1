@@ -2,6 +2,14 @@
 
 ## Arquitectura
 
+> **Actualización Vercel/Supabase:** la aplicación activa ahora utiliza Next.js
+> estándar, Supabase Auth, PostgreSQL y Storage. Consulta
+> [ARQUITECTURA_SUPABASE.md](ARQUITECTURA_SUPABASE.md) y
+> [DESPLIEGUE_VERCEL_SUPABASE.md](DESPLIEGUE_VERCEL_SUPABASE.md).
+> El resto de este documento describe la versión histórica de Cloudflare:
+> sus bindings, pasarela de identidad y comandos ya no son la configuración activa.
+> No ejecutes sus migraciones SQLite contra Supabase.
+
 Se conserva React/TypeScript con Vinext, Cloudflare Worker, D1 y R2. La migración
 `0002_companies_usage.sql` amplía la instalación sin modificar las migraciones anteriores.
 Se actualizaron Next.js a 16.5.1, Zod a 4.6.7 y dependencias transitivas con avisos

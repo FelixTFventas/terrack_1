@@ -28,8 +28,7 @@
       ]
     },
     "types": [
-      "node",
-      "@cloudflare/workers-types"
+      "node"
     ]
   },
   "include": [
@@ -38,6 +37,8 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
+    ".next-test/types/**/*.ts",
+    ".next-test/dev/types/**/*.ts",
     "**/*.mts"
   ],
   "exclude": [
@@ -48,6 +49,14 @@
     ".wrangler",
     ".sites-runtime",
     "outputs",
-    "work"
+    "work",
+    "legacy",
+    "db",
+    "drizzle.config.ts",
+    "vite.config.ts",
+    "worker",
+    "scripts/vite",
+    "scripts/connector-preview",
+    "cloudflare-env.d.ts"
   ]
 }

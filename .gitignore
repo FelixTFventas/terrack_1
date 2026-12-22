@@ -29,7 +29,12 @@ yarn-error.log*
 
 # Local environment and keys
 .env*
+!.env.example
 .dev.vars*
+/.vercel/
+/.next-test/
+/supabase/.temp/
+/supabase/.branches/
 *.pem
 
 # Checkout-local tool state

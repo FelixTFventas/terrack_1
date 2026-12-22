@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import {apiRoute} from '@/lib/database';
 import { actor,space,safeOrigin,errorResponse,AppError } from '@/lib/server';
 import { syncItem,type SyncResult } from '@/lib/usage-server';
 export const dynamic='force-dynamic';
 
-export async function POST(req:Request) {
+export const POST=apiRoute(async function POST(req:Request) {
  try {
   safeOrigin(req);
   const a=await actor();
@@ -22,4 +23,4 @@ export async function POST(req:Request) {
   }
   return Response.json({results},{headers:{'Cache-Control':'no-store'}});
  }catch(e){return errorResponse(e);}
-}
+});

@@ -1,4 +1,5 @@
-export const MAX_PHOTO_BYTES=10*1024*1024;
+// Leave room for multipart headers below Vercel Functions' 4.5 MB request limit.
+export const MAX_PHOTO_BYTES=4*1024*1024;
 export const PHOTO_ACCEPT='image/jpeg,image/png,image/webp';
 
 /** Read dimensions before decoding; no executable formats or metadata-based MIME trust. */

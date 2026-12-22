@@ -30,20 +30,22 @@ test('service worker replaces old public shells without clearing other caches or
  const handlers={},deleted=[];let claimed=false;
  const self={addEventListener:(name,handler)=>{handlers[name]=handler;},clients:{claim:async()=>{claimed=true;}}};
  const caches={
-  keys:async()=>['terrafleet-shell-v1','terrack-shell-v1','terrack-shell-v2','another-app-cache'],
+  keys:async()=>['terrafleet-shell-v1','terrack-shell-v1','terrack-shell-v2','terrack-shell-v3','another-app-cache'],
   delete:async name=>{deleted.push(name);return true;},
  };
  vm.runInNewContext(await source('public/sw.js'),{self,caches,URL});
  let completion;handlers.activate({waitUntil:p=>{completion=p;}});await completion;
- assert.deepEqual(deleted,['terrafleet-shell-v1','terrack-shell-v1']);assert.equal(claimed,true);
+ assert.deepEqual(deleted,['terrafleet-shell-v1','terrack-shell-v1','terrack-shell-v2']);assert.equal(claimed,true);
 });
-test('existing encrypted vault identifiers, account ids and company selection remain compatible',async()=>{
+test('existing encrypted vault identifiers and company selection remain compatible; identity now uses Supabase',async()=>{
  const offline=await source('lib/offline.ts'),gate=await source('components/company-gate.tsx'),server=await source('lib/server.ts');
  assert.ok(offline.includes("indexedDB.open('terrafleet-fieldwork-v1',1)"));
  assert.ok(offline.includes("navigator.locks.request('terrafleet:'+id,operation)"));
  assert.ok(gate.includes("localStorage.getItem('terrafleet-company:'"));
  assert.ok(gate.includes("localStorage.setItem('terrafleet-company:'"));
- assert.ok(server.includes("userId:'local-preview'"));assert.ok(server.includes("'x-terrafleet-gateway-secret'"));
+ assert.ok(server.includes('return dbContext().user'));
+ assert.ok(!server.includes("userId:'local-preview'"));assert.ok(!server.includes("'x-terrafleet-gateway-secret'"));
+ assert.ok((await source('lib/database.ts')).includes('supabase.auth.getUser()'));
 });
 test('user guides identify Terrack instead of the former product name',async()=>{
  assert.ok((await source('README.md')).startsWith('# Terrack'));

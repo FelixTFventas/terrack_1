@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {createWorker,rootIdentity,gatewaySecret} from './worker-fixture.mjs';
-const {mf,db}=await createWorker();
+import {createApp,rootIdentity,identityFor,users} from './supabase-fixture.mjs';
+const fixture=await createApp(),{mf,db,objects}=fixture;
 let checks=0,company='';
 const day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const earlier=n=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-n);return d.toISOString().slice(0,10);};
@@ -31,7 +31,19 @@ async function sync(items,headers={}){
 try{
  const anonymous=await mf.dispatchFetch('http://app.test/api/companies');check(anonymous.status===401,'production rejects anonymous access (HTTP '+anonymous.status+')');
  const spoofed=await mf.dispatchFetch('http://app.test/api/companies',{headers:{'oai-authenticated-user-id':'root-test','oai-authenticated-user-email':'root@example.com'}});
- check(spoofed.status===401,'production rejects spoofed identity headers without gateway authentication');
+ check(spoofed.status===401,'production rejects legacy identity headers without a verified Supabase session');
+ const invalidCookie=await mf.dispatchFetch('http://app.test/api/companies',{headers:{cookie:'sb-127-auth-token=base64-invalid'}});
+ check(invalidCookie.status===401,'malformed session cookies cannot authorize a request');
+ const invalidCallback=await mf.dispatchFetch('http://app.test/auth/callback?next=//untrusted.example',{redirect:'manual'});
+ check(invalidCallback.status===307&&invalidCallback.headers.get('location')===fixture.origin+'/login?error=link','failed callback stays on the browser-facing application origin');
+ const confirmed=await mf.dispatchFetch('http://app.test/auth/confirm?token_hash=fixture-confirm&type=email',{redirect:'manual'});
+ check(confirmed.status===307&&confirmed.headers.get('location')===fixture.origin+'/'&&confirmed.headers.has('set-cookie'),'email confirmation writes a session cookie before redirecting');
+ const recovery=await mf.dispatchFetch('http://app.test/auth/confirm?token_hash=fixture-confirm&type=recovery',{redirect:'manual'});
+ check(recovery.headers.get('location')===fixture.origin+'/login?mode=update','recovery confirmation opens password update, not an arbitrary destination');
+ const signout=await mf.dispatchFetch('http://app.test/auth/signout',{method:'POST',headers:{...rootIdentity,origin:fixture.origin},redirect:'manual'});
+ check(signout.status===303&&signout.headers.get('location')===fixture.origin+'/login'&&signout.headers.get('set-cookie')?.includes('Max-Age=0'),'signout is POST-only and clears session cookies');
+ const unsafeSignout=await mf.dispatchFetch('http://app.test/auth/signout',{method:'POST',headers:{...rootIdentity,origin:'https://untrusted.example'},redirect:'manual'});
+ check(unsafeSignout.status===403,'cross-origin signout is rejected');
  const initial=await req('/api/companies');check(initial.data.companies.length===0,'new users do not become global administrators');
  const created=await req('/api/companies',{name:'Empresa A'});assert.equal(created.status,201);company=created.data.id;
  check((await data()).machines.length===0,'new company starts with an empty operation');
@@ -51,7 +63,7 @@ try{
  await action('pay_expense',{id:expense,date:day,amount:'100',method:'Transferencia'});
  await action('save_expense',{...expenseInput,id:expense},409);
  let d=await data();check(d.expenses[0].total===15000&&d.expenses[0].paid===15000,'expense totals are unchanged by partial payments');
- const userB={'oai-authenticated-user-id':'owner-b','oai-authenticated-user-email':'owner-b@example.com'};
+ const userB=identityFor(users.ownerB);
  const companyB=(await req('/api/companies',{name:'Empresa B'},userB)).data.id;
  const b={...userB,'x-company-id':companyB};
  check((await data('live',b)).machines.length===0,'another company cannot see A machines');
@@ -63,8 +75,8 @@ try{
  d=await data();const member=d.members.find(m=>m.email==='operator@example.com'),otherMember=d.members.find(m=>m.email==='other@example.com');
  await action('assign_machine',{machine_id:m,member_id:member.id,active:true});
  await action('assign_machine',{machine_id:manual,member_id:member.id,active:true});
- const operator={'oai-authenticated-user-id':'operator-test','oai-authenticated-user-email':'operator@example.com'};
- const otherOperator={'oai-authenticated-user-id':'operator-other','oai-authenticated-user-email':'other@example.com'};
+ const operator=identityFor(users.operator);
+ const otherOperator=identityFor(users.other);
  const limited=await data('live',operator);
  check(limited.machines.length===2&&limited.expenses.length===0&&limited.members.length===0,'operator sees assigned machines and no financial directory');
  check((await data('live',otherOperator)).machines.length===0,'duplicate names never grant access');
@@ -144,12 +156,12 @@ try{
  check((await putPhoto(randomUUID(),'',pixel,b)).status===404,'another company cannot upload a photo to this machine');
  check((await putPhoto(randomUUID(),photoId,Buffer.from('<svg onload="alert(1)"/>'))).status===400,'photo upload rejects disguised SVG content');
  check((await putPhoto(randomUUID(),photoId,Buffer.from('%PDF-1.7'))).status===400,'documents cannot be uploaded as primary photos');
- check((await putPhoto(randomUUID(),photoId,Buffer.alloc(10*1024*1024+1))).status===400,'photo upload enforces the 10 MB limit');
+ check((await putPhoto(randomUUID(),photoId,Buffer.alloc(4*1024*1024+1))).status===400,'photo upload enforces the 4 MB limit');
  check((await putPhoto(randomUUID(),randomUUID())).status===409,'stale photo changes cannot overwrite a newer image');
  const previousObject=(await db.prepare('SELECT object_key FROM files WHERE id=?').bind(photoId).first()).object_key;
  const replacement=randomUUID();
  check((await putPhoto(replacement,photoId)).status===200,'administrator can replace a machine photo');
- check((await req('/api/files/'+photoId)).status===404&&await (await mf.getR2Bucket('BUCKET')).get(previousObject)===null,'replacing a photo removes its old metadata and storage object');
+ check((await req('/api/files/'+photoId)).status===404&&!objects.has(previousObject),'replacing a photo removes its old metadata and storage object after commit');
  async function removePhoto(expected,headers={}){
   const response=await mf.dispatchFetch('http://app.test/api/machines/'+m+'/photo',{method:'DELETE',headers:{...rootIdentity,'x-company-id':company,'content-type':'application/json',...headers},body:JSON.stringify({workspace:'live',expected_photo_id:expected})});
   return response.status;
@@ -170,5 +182,5 @@ try{
  check((await req('/api/companies')).data.companies.length===2,'company selector lists only memberships of the current identity');
  const concurrentDemo=await Promise.all([data('demo',{'x-company-id':companyCMembership}),data('demo',{'x-company-id':companyCMembership})]);
  check(concurrentDemo.every(d=>d.machines.length===8)&&!concurrentDemo[0].machines.some(m=>demo.machines.some(a=>a.id===m.id)),'concurrent demo initialization is safe and uses independent company ids');
- console.log('Completed '+checks+' production Worker checks.');
-}finally{await mf.dispose();}
+ console.log('Completed '+checks+' Next.js/Supabase API checks (local Auth/Storage fixture, real PostgreSQL).');
+}catch(e){console.error(fixture.logs());throw e;}finally{await mf.dispose();}
