@@ -1,0 +1,103 @@
+import {chromium} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {createApp,users,cookieFor,rootIdentity} from './supabase-fixture.mjs';
+const fixture=await createApp(),{origin,mf}=fixture;
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const context=await browser.newContext({viewport:{width:1440,height:1000}});
+const page=await context.newPage(),errors=[];
+page.on('pageerror',e=>errors.push(e.message));
+let checks=0;
+const check=(ok,label)=>{assert.ok(ok,label);checks++;console.log('PASS',label);};
+async function setIdentity(user){
+ const [name,...value]=cookieFor(user).split('=');
+ await context.clearCookies();await context.addCookies([{name,value:value.join('='),url:origin}]);
+}
+async function api(path,body){
+ const r=await mf.dispatchFetch(origin+path,{method:body?'POST':'GET',headers:{...rootIdentity,'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
+ assert.ok(r.ok,await r.clone().text());return r.json();
+}
+try{
+ const company=await api('/api/companies',{name:'Empresa supervisada'});
+ await page.goto(origin+'/superadmin');
+ await page.getByRole('heading',{name:'Esta consola no es un espacio de empresa.'}).waitFor();
+ check(true,'anonymous visitors cannot see global company metadata');
+ await setIdentity(users.root);await page.reload();
+ await page.getByRole('heading',{name:'Esta consola no es un espacio de empresa.'}).waitFor();
+ check(true,'company administrators are denied platform console access');
+ await setIdentity(users.platform);await page.goto(origin);
+ await page.getByRole('heading',{name:'Un segundo paso. Toda la plataforma protegida.'}).waitFor();
+ check(page.url().includes('/superadmin'),'exclusive account is redirected to MFA instead of company onboarding');
+ await page.getByRole('button',{name:'Configurar doble factor'}).click();
+ await page.getByRole('img',{name:'Código QR para configurar doble factor'}).waitFor();
+ check(true,'exclusive account can enroll TOTP through the Supabase SDK');
+ await page.getByLabel('Código de 6 dígitos').fill('000000');
+ await page.getByRole('button',{name:'Verificar y abrir consola'}).click();
+ await page.getByRole('alert').filter({hasText:'Código inválido'}).waitFor();
+ check(true,'invalid second factor cannot open the console');
+ await page.getByLabel('Código de 6 dígitos').fill('123456');
+ await page.getByRole('button',{name:'Verificar y abrir consola'}).click();
+ await page.getByRole('heading',{name:'Empresas bajo control. Información siempre privada.'}).waitFor();
+ await page.getByText('Empresa supervisada',{exact:true}).waitFor();
+ check(true,'fresh verified second factor unlocks company management');
+ check(await page.getByRole('img',{name:'Código QR para configurar doble factor'}).count()===0,'QR enrollment secret is removed from the DOM after verification');
+ await page.getByRole('button',{name:'Gestionar',exact:true}).click();
+ await page.getByRole('dialog').getByRole('heading',{name:'Empresa supervisada',exact:true}).waitFor();
+ check(await page.getByRole('dialog').getByText('root@example.com',{exact:true}).count()>0&&
+  await page.getByRole('dialog').getByRole('button',{name:'Registrar gasto',exact:true}).count()===0,'detail shows the registered contact, not private machine data');
+ await page.getByRole('button',{name:'Suspender empresa',exact:true}).click();
+ await page.getByLabel('Motivo de la acción').fill('Solicitud de prueba validada por el propietario');
+ await page.getByRole('dialog').getByRole('button',{name:'Suspender',exact:true}).click();
+ await page.getByRole('dialog').getByText('Suspendida',{exact:true}).waitFor();
+ check(true,'suspension requires a reason and updates the management view');
+ const denied=await mf.dispatchFetch(origin+'/api/data?workspace=live',{headers:{...rootIdentity,'x-company-id':company.id}});
+ check(denied.status===423,'suspension is enforced beyond the interface');
+ await page.getByRole('button',{name:'Reactivar empresa',exact:true}).click();
+ await page.getByLabel('Motivo de la acción').fill('Acceso reactivado después de verificar la solicitud');
+ await page.getByRole('dialog').getByRole('button',{name:'Reactivar',exact:true}).click();
+ await page.getByRole('dialog').getByText('Activa',{exact:true}).waitFor();
+ check(true,'reactivation restores the company without recreating it');
+ await page.getByRole('button',{name:'Enviar a papelera',exact:true}).click();
+ await page.getByLabel('Motivo de la acción').fill('Prueba de eliminación recuperable solicitada');
+ await page.getByLabel('Escribe el nombre exacto de la empresa').fill('Empresa supervisada');
+ await page.getByRole('dialog').getByRole('button',{name:'Enviar a papelera',exact:true}).click();
+ await page.getByRole('dialog').getByText('En papelera',{exact:true}).waitFor();
+ check(true,'recoverable trash has explicit name confirmation');
+ await page.getByRole('button',{name:'Restaurar empresa',exact:true}).click();
+ await page.getByLabel('Motivo de la acción').fill('Restauración solicitada por el propietario');
+ await page.getByRole('dialog').getByRole('button',{name:'Restaurar',exact:true}).click();
+ await page.getByRole('dialog').getByText('Activa',{exact:true}).waitFor();
+ check(true,'company can be restored from trash');
+ await page.getByRole('button',{name:'Recuperar acceso',exact:true}).click();
+ await page.getByLabel('Motivo de la acción').fill('El propietario verificó la solicitud de recuperación');
+ await page.getByRole('dialog').getByRole('button',{name:'Enviar recuperación',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Supabase aceptó'}).waitFor();
+ check(fixture.recoveries[0].email==='root@example.com','recovery goes to the verified member address, not to the superadmin');
+ await page.getByRole('button',{name:'Cerrar ventana',exact:true}).click();
+ await page.getByRole('button',{name:'Auditoría',exact:true}).click();
+ await page.getByRole('heading',{name:'Historial de acciones'}).waitFor();
+ await page.getByRole('cell',{name:'Envío aceptado',exact:true}).waitFor();
+ check(true,'operator can inspect immutable lifecycle and recovery audit');
+ await mkdir('test-results',{recursive:true});
+ await page.screenshot({path:'test-results/platform-audit-desktop.png',fullPage:true});
+ await page.getByRole('button',{name:'Empresas',exact:true}).click();
+ await page.getByText('Empresa supervisada',{exact:true}).waitFor();
+ await page.setViewportSize({width:390,height:844});
+ await page.screenshot({path:'test-results/platform-mobile.png',fullPage:true});
+ check(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'platform layout fits a mobile viewport without page-wide overflow');
+ await page.getByRole('button',{name:'Verificar de nuevo',exact:true}).click();
+ await page.getByLabel('Código de 6 dígitos').waitFor();
+ check(await page.getByText('Empresa supervisada',{exact:true}).count()===0,'reverification removes company data from the page');
+ check(await page.getByRole('button',{name:'Configurar doble factor'}).count()===0,'subsequent MFA uses the verified factor instead of enrolling another');
+ const serialized=cookieFor(users.ownerB).split('=base64-')[1];
+ const recipient=JSON.parse(Buffer.from(serialized,'base64url').toString('utf8'));
+ const fragment=new URLSearchParams({access_token:recipient.access_token,refresh_token:recipient.refresh_token,
+  expires_in:'3600',expires_at:String(recipient.expires_at),token_type:'bearer',type:'recovery'});
+ await page.goto(origin+'/auth/recovery#'+fragment);
+ await page.getByRole('heading',{name:'Nueva contraseña',exact:true}).waitFor();
+ const recipientId=await page.evaluate(async()=>{const r=await fetch('/api/companies');return (await r.json()).user.id;});
+ check(recipientId===users.ownerB.id&&!page.url().includes('#'),'assisted recovery opens on the recipient account, clears the fragment and replaces any prior session');
+ check(errors.length===0,'no uncaught browser errors: '+errors.join(';'));
+ console.log(`Completed ${checks} platform browser checks.`);
+}catch(e){await mkdir('test-results',{recursive:true});await page.screenshot({path:'test-results/platform-failure.png',fullPage:true}).catch(()=>{});console.error(fixture.logs());throw e;}
+finally{await context.close();await browser.close();await mf.dispose();}

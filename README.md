@@ -18,6 +18,9 @@ npm run dev
 
 ## Funciones
 
+- Consola exclusiva de superadmin con MFA, suspensión/reactivación, recuperación
+  de acceso, auditoría y papelera recuperable. Activación: **[SUPERADMIN.md](SUPERADMIN.md)**.
+
 - Empresas independientes, selección de empresa y perfiles por membresía.
 - Asignación explícita de operarios a una o varias máquinas.
 - Foto principal opcional por máquina: cámara o galería, vista previa, cambio y eliminación.
@@ -56,7 +59,7 @@ En Linux, el PostgreSQL temporal requiere ejecutar las pruebas como usuario no r
 
 ## Límites importantes
 
-- **No está desplegada.** Aplica las migraciones de `supabase/migrations/`,
+- **Antes de publicar una instalación o actualización**, aplica sus migraciones pendientes de `supabase/migrations/`,
   configura las variables y las URL de Auth antes de publicar. No se aceptan
   identidades enviadas en cabeceras ni existe una cuenta automática de desarrollo.
 - Las fotos y comprobantes admiten hasta **4 MB** por archivo para respetar
@@ -75,5 +78,5 @@ En Linux, el PostgreSQL temporal requiere ejecutar las pruebas como usuario no r
   Falta un flujo de ajustes retroactivos para registros ya validados.
 - Alertas dentro de la aplicación; correo, WhatsApp y envíos desatendidos requieren
   proveedor y planificador adicionales.
-- Sin panel de superadministrador, suscripciones, ingresos, inventario de repuestos,
+- Sin suscripciones, ingresos, inventario de repuestos,
   depreciación, facturación electrónica ni contabilidad completa.

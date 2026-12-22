@@ -6,9 +6,13 @@ import { listVaults,unlockVault,lockVaults,type VaultInfo } from '@/lib/offline'
 import type { AppData,Company } from '@/lib/domain';
 import {APP_NAME} from '@/lib/brand';
 import {BrandLogo} from './brand-logo';
+import {useRouter} from 'next/navigation';
+import Link from 'next/link';
 
 export type CompanySession={companyId:string;ownerId:string;initialData?:AppData};
 export function CompanyGate({children}:{children:(session:CompanySession,onSwitch:()=>void)=>ReactNode}){
+ const router=useRouter();
+ const [platform,setPlatform]=useState(false);
  const [session,setSession]=useState<CompanySession|null>(null),[companies,setCompanies]=useState<Company[]>([]);
  const [owner,setOwner]=useState(''),[email,setEmail]=useState(''),[name,setName]=useState(''),[error,setError]=useState('');
  const [busy,setBusy]=useState(true),[loaded,setLoaded]=useState(false),[offline,setOffline]=useState(false),[vaults,setVaults]=useState<VaultInfo[]>([]);
@@ -17,11 +21,14 @@ export function CompanyGate({children}:{children:(session:CompanySession,onSwitc
   try{
    const r=await fetch('/api/companies',{cache:'no-store'});
    setError('');
-   const j=await r.json() as {error?:string;user:{id:string;email:string};companies:Company[]};
+   const j=await r.json() as {error?:string;user:{id:string;email:string};companies:Company[];platform_admin?:boolean};
    if(!r.ok){lockVaults();setOffline(false);setOwner('');setCompanies([]);throw new Error(j.error);}
-   setOwner(j.user.id);setEmail(j.user.email);setCompanies(j.companies);setOffline(false);
+    setOwner(j.user.id);setEmail(j.user.email);setCompanies(j.companies);setOffline(false);
+   if(j.platform_admin){lockVaults();setPlatform(true);router.replace('/superadmin');return;}
+   setPlatform(false);
    let saved='';try{saved=localStorage.getItem('terrafleet-company:'+j.user.id)||'';}catch{}
-   const selected=j.companies.find((c:Company)=>c.id===saved)||(j.companies.length===1?j.companies[0]:null);
+   const activeCompanies=j.companies.filter(c=>!c.status||c.status==='active');
+   const selected=activeCompanies.find((c:Company)=>c.id===saved)||(activeCompanies.length===1?activeCompanies[0]:null);
    if(selected&&autoSelect)setSession({companyId:selected.id,ownerId:j.user.id});
   }catch(e){
    setError((e as Error).message);
@@ -36,6 +43,7 @@ export function CompanyGate({children}:{children:(session:CompanySession,onSwitc
   return()=>{active=false;lockVaults();};
  },[]);
  function choose(company:Company){
+  if(company.status&&company.status!=='active'){setError('Esta empresa no está activa. Contacta con soporte.');return;}
   lockVaults();
   try{localStorage.setItem('terrafleet-company:'+owner,company.id);}catch{}
   setSession({companyId:company.id,ownerId:owner});
@@ -75,8 +83,9 @@ export function CompanyGate({children}:{children:(session:CompanySession,onSwitc
    {!vaults.length&&<p>Necesitas iniciar sesión y activar el modo de campo con internet antes de trabajar sin conexión.</p>}
    <Button type="button" onClick={()=>load()}>Reintentar conexión</Button>
   </form>:<>
-   {companies.map(company=><button className="company-choice" key={company.id} onClick={()=>choose(company)}><span className="company-avatar">{company.name[0]}</span><span><strong>{company.name}</strong><small>{company.role==='operator'?'Operario':'Equipo de empresa'}</small></span><ArrowUpRight size={20}/></button>)}
-   {owner?<><form onSubmit={create}><h3>{companies.length?'Crear otra empresa':'Crear mi empresa'}</h3><Field label="Nombre de la empresa"><Input value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={150} placeholder="Ej. Maquinaria del Sur"/></Field><Button type="submit" variant="primary" loading={busy}>Crear espacio privado<ArrowUpRight size={17}/></Button><p className="muted">{email} será su administrador.</p></form><form action="/auth/signout" method="post" onSubmit={()=>lockVaults()}><button type="submit" className="text-button">Cerrar sesión de la cuenta</button></form></>:<a className="btn btn-primary" href="/login" target="_top">Iniciar sesión</a>}
+   {companies.map(company=><button className="company-choice" key={company.id} onClick={()=>choose(company)} disabled={!!company.status&&company.status!=='active'}><span className="company-avatar">{company.name[0]}</span><span><strong>{company.name}</strong><small>{company.status==='suspended'?'Suspendida · contacta con soporte':company.status==='trashed'?'En papelera · contacta con soporte':company.role==='operator'?'Operario':'Equipo de empresa'}</small></span><ArrowUpRight size={20}/></button>)}
+   {platform?<Link className="btn btn-primary" href="/superadmin" prefetch={false}>Abrir consola de plataforma</Link>:owner?<form onSubmit={create}><h3>{companies.length?'Crear otra empresa':'Crear mi empresa'}</h3><Field label="Nombre de la empresa"><Input value={name} onChange={e=>setName(e.target.value)} required minLength={2} maxLength={150} placeholder="Ej. Maquinaria del Sur"/></Field><Button type="submit" variant="primary" loading={busy}>Crear espacio privado<ArrowUpRight size={17}/></Button><p className="muted">{email} será su administrador.</p></form>:<Link className="btn btn-primary" href="/login" prefetch={false}>Iniciar sesión</Link>}
+   {owner&&<form action="/auth/signout" method="post" onSubmit={()=>lockVaults()}><button type="submit" className="text-button">Cerrar sesión de la cuenta</button></form>}
   </>}
  </section></main>;
 }

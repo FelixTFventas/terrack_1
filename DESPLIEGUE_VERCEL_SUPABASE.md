@@ -1,5 +1,11 @@
 # Terrack · Desplegar en Vercel con Supabase
 
+> **Actualización de superadmin:** en instalaciones existentes aplica únicamente
+> la nueva migración y el bootstrap indicados en **[SUPERADMIN.md](SUPERADMIN.md)**.
+> En instalaciones nuevas, después de los dos SQL iniciales, aplica también
+> `202612230001_platform.sql`. El bootstrap se ejecuta aparte, solo cuando exista
+> la cuenta exclusiva con el UID autorizado y correo confirmado.
+
 El código está adaptado; estos pasos todavía requieren tu cuenta. La aplicación
 no ha creado tablas, usuarios, buckets ni despliegues en tu proyecto remoto.
 

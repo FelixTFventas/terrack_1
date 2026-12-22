@@ -1,7 +1,7 @@
 /* Cache only the public application shell and same-origin static assets.
    Identity, API responses, documents and sign-in routes are NEVER cached here.
    Field data and the outbox live in a separate PIN-encrypted IndexedDB vault. */
-const CACHE='terrack-shell-v3';
+const CACHE='terrack-shell-v4';
 const STATIC=/\.(?:js|css|woff2?|svg|png|ico|webmanifest)$/;
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
@@ -35,7 +35,7 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
  if(request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||
-   /^\/(?:auth(?:\/|$)|login(?:\/|$))/.test(url.pathname)||/signin|signout|callback/.test(url.pathname)||url.search||request.headers.has('RSC'))return;
+   /^\/(?:auth(?:\/|$)|login(?:\/|$)|superadmin(?:\/|$))/.test(url.pathname)||/signin|signout|callback/.test(url.pathname)||url.search||request.headers.has('RSC'))return;
  if(request.mode==='navigate'&&url.pathname==='/'){
   event.respondWith((async()=>{
    try{

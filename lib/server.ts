@@ -17,9 +17,10 @@ export async function identity() {
 }
 
 export async function companiesFor(user:Awaited<ReturnType<typeof identity>>):Promise<Company[]> {
- return rows<Company>(`SELECT c.id,c.name,m.role FROM companies c JOIN members m ON m.company_id=c.id
- WHERE m.active=1 AND (m.user_id=? OR (m.user_id IS NULL AND m.email=?)) ORDER BY c.created_at,c.id`,user.userId,user.email);
+ if(user.userId!==dbContext().user.userId)throw new AppError('La sesión cambió.',403);
+ return rows<Company>('SELECT * FROM private.my_companies()');
 }
+export async function isPlatformAdmin(){return !!(await first<{allowed:boolean}>('SELECT private.is_platform_admin() allowed'))?.allowed;}
 
 export async function actor(companyId?:string|null):Promise<Actor>{
  const user=await identity();
@@ -27,6 +28,9 @@ export async function actor(companyId?:string|null):Promise<Actor>{
  const companies=await companiesFor(user);
  const company=selected?companies.find(c=>c.id===selected):companies.length===1?companies[0]:undefined;
  if(!company)throw new AppError(selected?'Tu cuenta no tiene acceso a esta empresa.':'Selecciona o crea tu empresa.',selected?403:409);
+ if(company.status==='suspended')throw new AppError('Esta empresa está suspendida. Contacta con soporte. Los pendientes locales no se han borrado.',423);
+ if(company.status==='trashed')throw new AppError('Esta empresa está en la papelera. Contacta con soporte para restaurarla.',410);
+ await statement('SELECT private.lock_company_access(?)',company.id).all();
  const member=await first<{id:string;user_id:string|null;name:string;role:string}>(
   'SELECT * FROM members WHERE company_id=? AND active=1 AND (user_id=? OR (email=? AND user_id IS NULL)) LIMIT 1',
   company.id,user.userId,user.email,
@@ -72,6 +76,13 @@ export function errorResponse(e:unknown){
   return Response.json({error:z.issues?.map(i=>`${i.path.join('.')}: ${i.message}`).slice(0,2).join(' · ')||'Revisa los campos del formulario.'},{status:400});
  }
  const msg=e instanceof Error?e.message:'';
+ if(/platform_mfa_required/.test(msg))return Response.json({error:'Verifica tu código de doble factor para continuar.',code:'MFA_REQUIRED'},{status:403,headers:{'Cache-Control':'private, no-store'}});
+ if(/platform_forbidden/.test(msg))return Response.json({error:'Tu cuenta no tiene permisos de plataforma.'},{status:403,headers:{'Cache-Control':'private, no-store'}});
+ if(/platform_not_found/.test(msg))return Response.json({error:'Empresa o solicitud no encontrada.'},{status:404});
+ if(/platform_rate_limit/.test(msg))return Response.json({error:'Ya se solicitó una recuperación recientemente. Espera antes de volver a intentarlo.'},{status:429});
+ if(/platform_stale|platform_transition/.test(msg))return Response.json({error:'El estado de la empresa cambió. Actualiza antes de continuar.'},{status:409});
+ if(/platform_reason|platform_confirmation|platform_invalid|platform_recovery_target/.test(msg))return Response.json({error:'Revisa el motivo, la confirmación y que el usuario tenga una cuenta con correo confirmado.'},{status:400});
+ if(/company_unavailable/.test(msg))return Response.json({error:'Esta empresa no está disponible. Contacta con soporte.'},{status:423});
  if(/valid=1|write_guards_valid|usage_overlap|usage_immutable|serialization|deadlock/i.test(msg))return Response.json({error:'Los datos cambiaron o la jornada se superpone con otra. Actualiza y revisa el registro.'},{status:409});
  if(/UNIQUE|duplicate/i.test(msg))return Response.json({error:'Ya existe un registro con ese código o referencia.'},{status:409});
  if(/payment_exceeds/i.test(msg))return Response.json({error:'El pago supera el saldo pendiente o el gasto no está aprobado.'},{status:409});

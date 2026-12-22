@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import {apiRoute} from '@/lib/database';
-import { identity,companiesFor,database,statement,uid,now,safeOrigin,errorResponse,AppError } from '@/lib/server';
+import { identity,companiesFor,isPlatformAdmin,database,statement,uid,now,safeOrigin,errorResponse,AppError } from '@/lib/server';
 export const dynamic='force-dynamic';
 
 export const GET=apiRoute(async function GET() {
  try {
   const user=await identity();
-  return Response.json({user:{id:user.userId,email:user.email,name:user.displayName},companies:await companiesFor(user)},{headers:{'Cache-Control':'no-store'}});
+  return Response.json({user:{id:user.userId,email:user.email,name:user.displayName},companies:await companiesFor(user),platform_admin:await isPlatformAdmin()},{headers:{'Cache-Control':'no-store'}});
  } catch(e){return errorResponse(e);}
 });
 
@@ -14,6 +14,7 @@ export const POST=apiRoute(async function POST(req:Request) {
  try {
   safeOrigin(req);
   const user=await identity();
+  if(await isPlatformAdmin())throw new AppError('La cuenta de superadmin es exclusiva para gestionar la plataforma.',403);
   const {name}=z.object({name:z.string().trim().min(2).max(150)}).parse(await req.json());
   // Company creation is intentionally independent of invitations to other companies.
   // A small per-owner limit prevents accidental repeated onboarding requests.

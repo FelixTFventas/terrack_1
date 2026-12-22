@@ -72,4 +72,6 @@ migraciones PostgreSQL, variables de Vercel, confirmación del correo, enlaces d
 recuperación, permisos y revisión con dos empresas. No necesitas `service_role`
 ni `AUTH_GATEWAY_SECRET`. `DATABASE_URL` es exclusivamente de servidor.
 
-No se ha publicado esta versión ni se han creado recursos en la nube.
+El despliegue no se realiza automáticamente desde estos comandos locales.
+Para actualizar una instalación existente con el superadmin, sigue `SUPERADMIN.md`
+sin repetir los SQL iniciales ni volver a crear la base.

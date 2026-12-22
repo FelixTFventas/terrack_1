@@ -194,7 +194,7 @@ try{
  });
  check(cachePaths.includes('/')&&!cachePaths.some(p=>p.startsWith('/api/')||p.includes('signin')),'service worker caches only shell and assets, not identities or APIs');
  const cacheNames=await page.evaluate(async()=>await caches.keys());
- check(cacheNames.includes('terrack-shell-v3')&&!cacheNames.includes('terrafleet-shell-v1')&&cacheNames.includes('another-app-cache'),'runtime update replaces only old public shells and keeps unrelated caches');
+ check(cacheNames.includes('terrack-shell-v4')&&!cacheNames.includes('terrafleet-shell-v1')&&cacheNames.includes('another-app-cache'),'runtime update replaces only old public shells and keeps unrelated caches');
  check((await page.locator('.app-footer').innerText()).includes('Terrack'),'field screen footer also displays Terrack');
  await page.screenshot({path:'test-results/fieldwork-mobile.png',fullPage:true});
  await page.getByRole('button',{name:'Abrir menú',exact:true}).click();

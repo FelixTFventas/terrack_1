@@ -1,5 +1,15 @@
 # Terrack · Arquitectura Vercel y Supabase
 
+## Actualización: plataforma
+
+La consola `/superadmin` utiliza funciones SECURITY DEFINER acotadas, sin grants
+directos sobre tablas de plataforma ni excepciones globales en RLS tenant.
+`private.platform_admins` contiene la asignación explícita por UID; cada operación
+comprueba MFA reciente verificado. La suspensión y la papelera bloquean RLS y
+Storage, manteniendo datos y membresías. Véase **[SUPERADMIN.md](SUPERADMIN.md)**
+para activación, límites, correo, recuperación de MFA y pruebas de esta actualización.
+La tabla de validación al final corresponde a la migración Vercel/Supabase anterior.
+
 ## Runtime y acceso
 
 Next.js App Router y Route Handlers Node.js reemplazan Vinext/Workers. `proxy.ts`

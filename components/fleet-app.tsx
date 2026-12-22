@@ -62,7 +62,7 @@ function FleetWorkspace({session,onSwitch}:{session:CompanySession;onSwitch:()=>
    const r=await fetch('/api/data?workspace='+ws,{cache:'no-store',headers:{'x-company-id':session.companyId}});
    const j=await r.json() as AppData&{error?:string};
    if(!r.ok){
-    if(r.status===401||r.status===403){lockVaults();if(seq===requestSeq.current)setData(null);}
+    if([401,403,410,423].includes(r.status)){lockVaults();if(seq===requestSeq.current)setData(null);}
     throw new Error(j.error||'No fue posible cargar los registros.');
    }
    if(seq===requestSeq.current){setData(j);setOffline(false);setError('');}
