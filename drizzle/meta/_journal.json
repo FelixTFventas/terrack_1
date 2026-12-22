@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1795901354474,
+      "tag": "0000_ambiguous_freak",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1795902607857,
+      "tag": "0001_slim_naoko",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796915851048,
+      "tag": "0002_companies_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796937210356,
+      "tag": "0003_dashing_fantastic_four",
+      "breakpoints": true
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Shell scripts must remain usable on Linux and deployment runners.
+*.sh text eol=lf

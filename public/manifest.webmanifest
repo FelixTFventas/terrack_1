@@ -1,0 +1,15 @@
+{
+ "id":"/",
+ "name":"Terrack · Control de maquinaria",
+ "short_name":"Terrack",
+ "description":"Jornadas y maquinaria, incluso en campo sin conexión.",
+ "lang":"es-CO",
+ "start_url":"/",
+ "scope":"/",
+ "display":"standalone",
+ "background_color":"#f5f6f7",
+ "theme_color":"#1c2429",
+ "icons":[
+  {"src":"/app-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}
+ ]
+}

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseMoney,maintenanceState,maintenanceOnTime,DEFAULT_SETTINGS,csvText,dateAdd,daysBetween,machineUsage} from '../lib/domain.ts';
+const machine={hours:1000,km:15000,last_reading:'2026-11-28',last_km_reading:'2026-11-28'};
+const order={status:'scheduled',due_date:null,due_hours:null,due_km:null};
+test('money stores cents exactly',()=>{assert.equal(parseMoney('1200000.99'),120000099);assert.equal(parseMoney('0.10'),10);assert.equal(parseMoney('0.01')+parseMoney('0.02'),3);});
+test('money rejects unsafe formats and nonpositive amounts',()=>{for(const v of ['0','-1','1e6','NaN','1.001','1,000','9999999999999'])assert.throws(()=>parseMoney(v));});
+test('hours trigger independently of date',()=>assert.equal(maintenanceState({...order,due_date:'2027-02-01',due_hours:1000},machine,DEFAULT_SETTINGS,'2026-11-28'),'overdue'));
+test('date triggers independently of hours',()=>assert.equal(maintenanceState({...order,due_date:'2026-11-27',due_hours:9999},machine,DEFAULT_SETTINGS,'2026-11-28'),'overdue'));
+test('kilometers trigger independently',()=>assert.equal(maintenanceState({...order,due_km:15000},machine,DEFAULT_SETTINGS,'2026-11-28'),'overdue'));
+test('meter lead threshold',()=>assert.equal(maintenanceState({...order,due_hours:1040},machine,DEFAULT_SETTINGS,'2026-11-28'),'soon'));
+test('completed maintenance is excluded from pending alerts',()=>assert.equal(maintenanceState({...order,status:'completed',due_hours:100},machine,DEFAULT_SETTINGS,'2026-11-28'),'done'));
+test('stale hours are not declared current',()=>assert.equal(maintenanceState({...order,due_hours:2000},{...machine,last_reading:'2026-11-01'},DEFAULT_SETTINGS,'2026-11-28'),'unknown'));
+test('fresh hours do not mask stale kilometer readings',()=>assert.equal(maintenanceState({...order,due_km:25000},{...machine,last_km_reading:'2026-11-01'},DEFAULT_SETTINGS,'2026-11-28'),'unknown'));
+test('sufficient fresh readings can establish scheduled status',()=>assert.equal(maintenanceState({...order,due_hours:2000},machine,DEFAULT_SETTINGS,'2026-11-28'),'scheduled'));
+test('compliance preserves original hours limit',()=>assert.equal(maintenanceOnTime({...order,status:'completed',due_hours:1000,completed_at:'2026-11-28T12:00:00Z',completed_hours:1001} ),false));
+test('compliance accepts exact limits',()=>assert.equal(maintenanceOnTime({...order,status:'completed',due_date:'2026-11-28',due_hours:1000,completed_at:'2026-11-28T12:00:00Z',completed_hours:1000}),true));
+test('late evening Colombian completion remains on its local due date',()=>assert.equal(maintenanceOnTime({...order,status:'completed',due_date:'2026-11-28',completed_at:'2026-11-29T02:00:00Z'}),true));
+test('missing completion reading is unknown',()=>assert.equal(maintenanceOnTime({...order,status:'completed',due_hours:1000,completed_at:'2026-11-28T12:00:00Z',completed_hours:null}),null));
+test('CSV protects formula cells and quotes embedded data',()=>{const c=csvText([['=1+1','a"b','ordinary']]);assert.ok(c.includes("'=1+1"));assert.ok(c.includes('a""b'));assert.ok(c.startsWith('\ufeff'));});
+test('date arithmetic is stable across months',()=>{assert.equal(dateAdd('2026-11-28',30),'2026-12-28');assert.equal(daysBetween('2026-11-28','2026-12-28'),30);});
+test('reports choose the highest same-day reading instead of the oldest insertion',()=>{
+ const d={usage_daily:[],readings:[{machine_id:'m',kind:'hours',date:'2026-12-01',value:1000},{machine_id:'m',kind:'hours',date:'2026-12-10',value:1005},{machine_id:'m',kind:'hours',date:'2026-12-10',value:1010}]};
+ assert.equal(machineUsage(d,'m','2026-12-01','2026-12-10').hours,10);
+});
+test('reports distinguish declared and measured daily usage without truncating to recent logs',()=>{
+ const d={readings:[],usage_daily:[{machine_id:'m',date:'2026-12-01',mode:'manual',hours:7},{machine_id:'m',date:'2026-12-02',mode:'meter',hours:6}]};
+ const report=machineUsage(d,'m','2026-12-01','2026-12-10');
+ assert.equal(report.hours,13);assert.equal(report.quality,'Jornadas medidas y declaradas');
+});
